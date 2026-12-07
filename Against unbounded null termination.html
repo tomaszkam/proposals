@@ -1,0 +1,368 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD HTML 4.01//EN" "http://www.w3.org/TR/html4/strict.dtd">
+<html class="gr__open-std_org gr__isocpp_org"><head>
+<meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+
+<style type="text/css">
+pre {margin-left:20pt; }
+pre > i {
+  font-family: "OCR A Extended", "Consolas", "Lucida Console", monospace;
+  font-style:italic;
+}
+code > i {
+  font-family: "OCR A Extended", "Consolas", "Lucida Console", monospace;
+  font-style:italic;
+}
+pre > em {
+  font-family: "OCR A Extended", "Consolas", "Lucida Console", monospace;
+  font-style:italic;
+}
+code > em {
+  font-family: "OCR A Extended", "Consolas", "Lucida Console", monospace;
+  font-style:italic;
+}
+body { color: #000000; background-color: #FFFFFF; }
+del { text-decoration: line-through; color: #8B0040; }
+ins { text-decoration: underline; color: #005100; }
+
+p.example { margin-left: 2em; }
+pre.example { margin-left: 2em; }
+div.example { margin-left: 2em; }
+
+code.extract { background-color: #F5F6A2; }
+pre.extract { margin-left: 2em; background-color: #F5F6A2;
+  border: 1px solid #E1E28E; }
+
+p.function { }
+.attribute { margin-left: 2em; }
+.attribute dt { float: left; font-style: italic;
+  padding-right: 1ex; }
+.attribute dd { margin-left: 0em; }
+
+blockquote.std { color: #000000; background-color: #F1F1F1;
+  border: 1px solid #D1D1D1;
+  padding-left: 0.5em; padding-right: 0.5em; }
+blockquote.stddel { text-decoration: line-through;
+  color: #000000; background-color: #FFEBFF;
+  border: 1px solid #ECD7EC;
+  padding-left: 0.5empadding-right: 0.5em; ; }
+
+blockquote.stdins { text-decoration: underline;
+  color: #000000; background-color: #C8FFC8;
+  border: 1px solid #B3EBB3; padding: 0.5em; }
+
+table.header { border: 0px; border-spacing: 0;
+  margin-left: 0px; font-style: normal; }
+
+table { border: 1px solid black; border-spacing: 0px;
+  margin-left: auto; margin-right: auto; }
+th { text-align: left; vertical-align: top;
+  padding-left: 0.4em; border: none;
+  padding-right: 0.4em; border: none; }
+td { text-align: left; vertical-align: top;
+  padding-left: 0.4em; border: none;
+  padding-right: 0.4em; border: none; }
+</style>
+
+<title>Against unbounded null-termination in null_sentinel</title>
+</head>
+
+<body data-gr-c-s-loaded="true">
+
+<table class="header"><tbody>
+  <tr>
+    <th>Document number:&nbsp;&nbsp;</th><th> </th><td>DXXXXR0</td>
+  </tr>
+  <tr>
+    <th>Date:&nbsp;&nbsp;</th><th> </th><td>2026-12-03</td>
+  </tr>
+  <tr>
+    <th>Audience:&nbsp;&nbsp;</th><th> </th><td>Library Evolution Working Group</td>
+  </tr>
+  <tr>
+    <th>Reply-to:&nbsp;&nbsp;</th><th> </th><td><address>Tomasz Kamiński &lt;tomaszkam at gmail dot com&gt;</address></td>
+  </tr>
+</tbody></table>
+
+<h1><a name="title">Against unbounded null-termination in <code>null_sentinel</code></a></h1>
+
+<h2><a name="intro">1. Introduction</a></h2>
+
+<p>This paper proposes an modification to the <code>null_sentinel</code> and
+<code>null_term</code> proposed
+<a href="https://www.open-std.org/jtc1/sc22/wg21/docs/papers/2025/p3705r2.html"
+>P3705R2: A Sentinel for Null-Terminated Strings</a> so they support a bounded
+serach, without additional facilities.</p>
+
+<table><tbody>
+  <tr>
+    <th>Code</th>
+    <th colspan="2">P3705</th>
+    <th colspan="@">This proposal</th>
+  </tr>
+
+  <tr>
+   <td><code>char* ptr = ...;</code></td>
+   <td>
+     <code>views::null_term(ptr);</code></td><td><code> //</code> <font color="red">unbounded</font><br/>
+   </td>
+   <td>
+     <code>views::null_term(ptr);</code></td><td><code> //</code> <font color="orange">ill-formed</font><br/>
+   </td>
+  </tr>
+
+  <tr>
+    <td><code>char buf[256] = ...;</code></td>
+    <td>
+      <code>views::null_term(buf);</code></td><td><code> //</code> <font color="red">unbounded</font><br/>
+    </td>
+    <td>
+      <code>views::null_term(buf);</code></td><td><code> //</code> <font color="green">bounded</font><br/>
+    </td>
+  </tr>
+
+  <tr>
+    <td><code>span<char> spn = ...;</code></td>
+    <td>
+      <code>views::null_term(spn);</code></td><td><code> //</code> <font color="orange">ill-formed</font><br/>
+    </td>
+    <td>
+      <code>views::null_term(spn);</code></td><td><code> //</code> <font color="green">bounded</font><br/>
+    </td>
+  </tr>
+
+  <tr>
+    <td></td>
+    <td>
+      <code>views::null_term(spn.data());</code></td><td><code> //</code> <font color="red">unbounded</font><br/>
+    </td>
+    <td>
+      <code>views::null_term(spn.data());</code></td><td><code> //</code><font color="orange">ill-formed</font><br/>
+    </td>
+  </tr>
+
+</tbody></table>
+
+<h2><a name="history">2. Revision history</a></h2>
+
+<h3><a name="history.r0">2.1. Revision 0</a></h3>
+
+<p>Initial revision.</p>
+
+<h2><a name="motivation">3. Motivation and Scope</a></h2>
+
+<p>The bugs resulting in lack of presence of null-terminator in the string,
+are prominent source of the volunabilities in both C and C++ programming 
+languages, as illustrated by <a href="https://cwe.mitre.org/data/definitions/170.html">
+CWE-170: Improper Null Termination</a>, <a href="https://cwe.mitre.org/data/definitions/126.html">
+CWE-126: Buffer Over-read</a>. In light of above, thge authors believe that
+newly added standard facilities that operators on null-terminated string,
+should provide an integrated and convenient way to specify the size (or
+bound) of the buffer.</p>
+
+<p>We propose an modification to <code>null_sentinel</code> and <code>null_term</code>
+facilities, that achieve above:</p>
+<pre>
+  char buffer[]{'a', 'b', 'c', 'd', 'e', 'f'};
+  std::print("{:?}", views::null_term(buffer)); // prints "abcdef";
+
+  buffer[3] = 0;
+  std::print("{:?}", views::null_term(buffer)); // prints "abc";
+</pre>
+
+<p>While, providing an explicit opt-out mechanism for performance sensitive
+context:</p>
+<pre>
+  std::print("{:?}", views::null_term(buffer, std::unreachable_sentinel)); // prints "abc";
+
+  buffer[3] = '3';
+  std::print("{:?}", views::null_term(buffer, std::unreachable_sentinel)); // UB, buffer overrun
+</pre>
+
+<h3><a name="motivation.null_sentinel">3.1. <code>null_sentinel</code> becomes sentinel adaptor</a></h3>
+
+<p>We propose to change a <code>null_sentinel</code> to an adaptor for an
+sentinel, that will check if iterator reached the end of the range, or
+have a "null" value.</p>
+<pre>
+  template&lt;semiregular S = unreachable_sentinel_t&gt;
+    struct null_sentinel
+    {
+      null_sentinel() = default;
+
+      constexpr 
+      null_sentinel(S sent)
+      noexcept(is_nothrow_move_constructible_v&lt;S&gt;)
+      : end(std::move(sent))
+      { }
+
+      constexpr S base() const
+      { return end; }
+
+      template&lt;input_iterator I&gt;
+        requires sentinel_for&lt;I, S&gt;
+      friend constexpr bool
+      operator==(const I&amp; it, null_sentinel s)
+      { return it == end || !it; }
+
+    private:
+      [[no_unique_address]] Sentinel end;
+    };
+</pre>
+
+<p>The above suggestion, provides a convenient way to perform a bounded null 
+search by using <code>std::null_sentinel(std::end(r))</code>, while
+it preserves the current functionality: <code>std::null_sentinel()</code>
+(which is <code>std::null_sentinel&lt;std::unreachable_sentinel_t&gt;</code>)
+is effectively equivalent to the <code>std::null_sentinel_t</code> proposed
+in the paper.</p>
+
+<h3><a name="motivation.null_term">3.2. <code>null_term</code> becomes view adaptor</a></h3>
+
+<p>To provide bound checking, a <code>null_term</code> should become a view adaptor,
+that returns a <code>null_term_view</code>, such that for <code>V</code>:
+<ul>
+  <li><code>null_term_view&lt;V&gt;::begin()</code> returns <code>V::begin()</code>,</li>
+  <li><code>null_term_view&lt;V&gt;::end()</code> returns <code>null_sentinel(V::end())</code>.</li>
+</ul></p>
+
+<p>For the convenience, we suggest that <code>null_term</code> can be invoked with:
+<ul>
+  <li>range <code>r</code>:
+    <code>null_view(r)</code> is <code>null_term_view(r)</code>,</li>
+  <li>iterator <code>i</code> and sentinel <code>s</code>:
+    <code>null_view(i, s)</code> is <code>null_term_view(subrange(i, s))</code>,</li>
+  <li>iterator <code>i</code> and integer-like <code>n</code>:
+    <code>null_view(i, n)</code> is <code>null_term_view(views::counted(i, n))</code>.</li>
+</ul>
+</p>
+
+<p>Separate <code>null_term_view</code> is that it provide a better support for
+non-borrowed ranges (e.g. a view that manages buffer as if <code>shared_ptr</code>):
+as the <code>null_term_view</code> would contain a copy of such view. This is not
+possible with the iterator-based interface.</p>
+<pre>
+  template&lt;typename T&gt;
+  struct shared_span; // objects shares ownership of buffer
+
+  auto process(shared_span&lt;const char&gt; sspan)
+  {
+    // stores a copy of shared_span, extending buffer lifetime
+    return views::null_term(sspan);
+
+    // equivalent of P3705R2 design, stores copy of iterator,
+    // and will dangle for non-borrowed range
+    return ranges::subrange(span.begin(), std::null_sentinel());
+  }
+</pre>
+
+<p>By making the <code>null_term_view</code> conditionally borrowed, we
+preserve well-fondness of the usual examples:</p>
+<pre>
+  char buf[256];
+  fill(buf, ....);
+  auto space = std::ranges::find(std::views::null_term(buf), ' ');
+</pre>
+
+<p>In contrast a generic <code>take_before</code> view (<a
+href="https://www.open-std.org/jtc1/sc22/wg21/docs/papers/2026/p3220r3.html">P3220R3</a>)
+requires storing an end value and thus cannot be made borrowed, without
+storing value in each iterator.</p>
+
+<h3><a name="motivation.null_term_iter">3.3. <code>null_term(iterator)</code> is ill-formed</a></h3>
+
+<p>The paper <a href="https://www.open-std.org/jtc1/sc22/wg21/docs/papers/2025/p3705r2.html"
+>P3705R2</a> proposes <code>null_term(it)</code> producing an unbounded
+null-terminated range starting from iterator <code>it</code>. This paper
+deviates from above, by making it the call ill-formed, and requiring
+passing <code>unreachable_sentinel</code> explicitly for same effect.</p>
+
+<p>While it would be possible to keep the <code>null_term(it)</code> well
+formed with this proposal, the authors believe that this would lead of
+unintended uses of unbounded null termination in common use-cases.
+For example:</p>
+<pre>
+  char buf[256];
+  views::null_term(buf); // bounded by array size
+  auto ptr = buf;        // array-to-pointer decay
+  views::null_term(ptr); // "unbounded search" if well-formed
+</pre>
+
+<h3><a name="motivation.negation">3.4. Null check via negation: <code>!*it</code></h3>
+
+<p>The <code>null_sentinel</code> generalizes the notion of the null-terminator,
+from the charcter with the value <code>0</code>. There are two possible approaches
+of generalizing that check:
+<ol>
+  <li>comparing against value-intialized object: <code>*it == T()</code></li>
+  <li>negating the value: <code>!*it</code></li>
+</ol>
+Both of them produce an equivalent result for the character and integral types.
+</p>
+
+<p>While the <a
+href="https://www.open-std.org/jtc1/sc22/wg21/docs/papers/2025/p3705r2.html">P3705R2</a>
+uses first approach, we suggest to follow second option. The authors believe that
+this approach is more generic, as it supports:
+<ul>
+  <li>empty <code>expected</code> of type that is not default constructible,</li>
+  <li>empty views (<code>view_interface</code> provides boolean conversion)
+    that are not default constructible.</li>
+</ul></p>
+
+<p>Furthermore, we avoid constructing an object of iterator's <code>value_type</code>
+on each comparison:</p>
+<pre>
+  std::vector&lt;std::optional&lt;T&gt;&gt; opts;
+  std::ranges::for_each(std::views::null_term(opts), f); // both: no object of type T constructed
+
+  std::vector&lt;std::expected&lt;T, E&gt;&gt; exps;
+  std::ranges::for_each(std::views::null_term(exps), f); // P3705R: constructs exps.size() objects of type T
+                                                         // proposed: no object of type T constructed
+</pre>
+
+<p>This change is orthogonal to other changes proposed in this document, and should be
+pulled separately.</p>
+
+<h2><a name="impact">4. Impact and Implementability</a></h2>
+
+<p>This paper proposed modifications for in-flight paper, and thus
+have no impact on the standard.</p>
+
+<h2><a name="wording">5. Proposed Wording</a></h2>
+
+<!--p>The proposed wording changes refer to <a href="http://wg21.link/n5050"></a> N5050 (C++ Working Draft, 2026-06-01).</p>
+
+<p>Add following before "// [stream.iterators], stream iterators" to 24.2 Header <code>&lt;iterator&gt;</code> synopsis</p>
+<blockquote class="stdins">
+ 
+<pre>
+template&lt;class &gt;
+concept viewable_range =
+  range&lt;T&gt; &amp;&amp;
+  ((view&lt;remove_cvref_t&lt;T&gt;&gt; &amp;&amp; constructible_from&lt;remove_cvref_t&lt;T&gt;, T&gt;) ||
+  (!<ins>enable_</ins>view&lt;remove_cvref_t&lt;T&gt;&gt; &amp;&amp;
+     (is_lvalue_reference_v&lt;T&gt; || (movable&lt;remove_reference_t&lt;T&gt;&gt; &amp;&amp; !is-initializer-list&lt;T&gt;))))
+</pre>
+</blockquote-->
+
+<h2><a name="acknowledgements">5. Acknowledgements</a></h2>
+
+<!--p>... offered many useful suggestions and corrections to the proposal.</p-->
+
+<h2><a name="literature">6. References</a></h2>
+
+<ol>
+ <li>Eddie Nolan,
+     "A Sentinel for Null-Terminated Strings",
+     (P3705R2, <a href="https://www.open-std.org/jtc1/sc22/wg21/docs/papers/2025/p3705r2.html">https://www.open-std.org/jtc1/sc22/wg21/docs/papers/2025/p3705r2.html</a>)</li>
+
+ <li>Hewill Kang,
+     "views::take_before",
+     (P3220R3, <a href="https://www.open-std.org/jtc1/sc22/wg21/docs/papers/2026/p3220r3.html">https://www.open-std.org/jtc1/sc22/wg21/docs/papers/2026/p3220r3.html</a>)</li>
+
+  <li>Thomas Köppe,
+      "Working Draft, Standard for Programming Language C++"
+      (N5050, <a href="https://wg21.link/n5050">https://wg21.link/n5050</a>)</li>
+</ol>
+
+</body></html>
