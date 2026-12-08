@@ -70,13 +70,13 @@ td { text-align: left; vertical-align: top;
 
 <table class="header"><tbody>
   <tr>
-    <th>Document number:&nbsp;&nbsp;</th><th> </th><td>DXXXXR0</td>
+    <th>Document number:&nbsp;&nbsp;</th><th> </th><td>D4507R0</td>
   </tr>
   <tr>
-    <th>Date:&nbsp;&nbsp;</th><th> </th><td>2026-12-03</td>
+    <th>Date:&nbsp;&nbsp;</th><th> </th><td>2026-12-08</td>
   </tr>
   <tr>
-    <th>Audience:&nbsp;&nbsp;</th><th> </th><td>Library Evolution Working Group</td>
+    <th>Audience:&nbsp;&nbsp;</th><th> </th><td>SG9, Library Evolution Working Group</td>
   </tr>
   <tr>
     <th>Reply-to:&nbsp;&nbsp;</th><th> </th><td><address>Tomasz Kamiński &lt;tomaszkam at gmail dot com&gt;</address></td>
@@ -153,17 +153,8 @@ serach, without additional facilities.</p>
 
 <h2><a name="motivation">3. Motivation and Scope</a></h2>
 
-<p>The bugs resulting in lack of presence of null-terminator in the string,
-are prominent source of the volunabilities in both C and C++ programming 
-languages, as illustrated by <a href="https://cwe.mitre.org/data/definitions/170.html">
-CWE-170: Improper Null Termination</a>, <a href="https://cwe.mitre.org/data/definitions/126.html">
-CWE-126: Buffer Over-read</a>. In light of above, the authors believe that
-newly added standard facilities that operators on null-terminated string,
-should provide an integrated and convenient way to specify the size (or
-bound) of the buffer.</p>
-
 <p>We propose an modification to <code>null_sentinel</code> and <code>null_term</code>
-facilities, that achieve above:</p>
+that provide an integerated and convienient to specify the size (or bound) of the buffer:</p>
 <pre>
   char buffer[]{'a', 'b', 'c', 'd', 'e', 'f'};
   std::print("{:?}", views::null_term(buffer)); // prints "abcdef";
@@ -181,9 +172,40 @@ context:</p>
   std::print("{:?}", views::null_term(buffer, std::unreachable_sentinel)); // UB, buffer overrun
 </pre>
 
-<h3><a name="motivation.">3.1. Need for null termination</a></h3>
+<h3><a name="motivation.unbounded">3.1. Bound checking is esential for null-terminated APIs</a></h3>
 
-TODO
+<p>The bugs resulting from use of c-string APIs (like <code>strlen</code>,
+<code>strcpy</code>) on the sequence that lacks null-terminator reads or
+writes beyound buffer:</p>
+<pre>
+  char buffer[]{'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'};
+  char out[256];
+  strlen(buffer); // <font color="red">UB</font>, reads memory after buffer
+  strcpy(buffer, out); // <font color="red">UB</font>, unboudned copy of memory.
+</pre>
+<p>In consequence they are  are prominent source of the volunabilities in
+both C and C++ programming languages, as illustrated byi
+<a href="https://cwe.mitre.org/data/definitions/170.html">CWE-170: Improper Null Termination</a>,
+<a href="https://cwe.mitre.org/data/definitions/126.html">CWE-126: Buffer Over-read</a>.</p>
+
+<p>In light of above, the C-library moved towards the bounded version
+of above APIs (<code>strnlen</code>, <code>strncpy</code>), however
+the <code>null_sentinel</code> as proposed in
+<a href="https://www.open-std.org/jtc1/sc22/wg21/docs/papers/2025/p3705r2.html">P3705R2</a>,
+replicates an unbounded and bug-prone API:</p>
+<pre>
+  char buffer[]{'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'};
+  std::ranges::count(views::null_term(buffer)); // <font color="red">UB</font>, reads memory after buffer
+  std::ranges::copy(views::null_term(buffer), out); // <font color="red">UB</font>, unboudned copy of memory.
+</pre>
+
+<p>In contrast, with the modication proposed in the paper, the <code>null_term(arg)</code>
+results of bounded search (if bound can be deduced from <code>arg</code>), or is ill-formed.</p>
+<pre>
+  char buffer[]{'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'};
+  std::ranges::count(views::null_term(buffer));  // <font color="green">OK</font>, bound deduced from size of buffer
+  std::ranges::copy(views::null_term(buffer), out); // <font color="green">OK</font>, if out size is sufficient
+</pre>
 
 <h3><a name="motivation.null_sentinel">3.2. <code>null_sentinel</code> becomes sentinel adaptor</a></h3>
 
