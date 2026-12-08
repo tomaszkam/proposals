@@ -189,7 +189,7 @@ both the C and C++ programming languages, as illustrated by
 <a href="https://cwe.mitre.org/data/definitions/126.html">CWE-126: Buffer Over-read</a>.</p>
 
 <p>In light of the above, the C library moved towards the bounded versions
-of the above APIs (<code>strnlen</code>, <code>strncpy</code>); however,
+of the above APIs (<code>strnlen</code>, <code>strlcpy</code>); however,
 the <code>null_sentinel</code> as proposed in
 <a href="https://www.open-std.org/jtc1/sc22/wg21/docs/papers/2025/p3705r2.html">P3705R2</a>
 replicates an unbounded and bug-prone API:</p>
@@ -273,23 +273,22 @@ possible with the iterator-based interface.</p>
   template&lt;typename T&gt;
   struct shared_span; // objects share ownership of buffer
 
+  // proposed: stores a copy of shared_span, extending buffer lifetime
   auto process(shared_span&lt;const char&gt; sspan)
-  {
-    // stores a copy of shared_span, extending buffer lifetime
-    return views::null_term(sspan);
+  { return views::null_term(sspan); }
 
-    // equivalent of P3705R2 design, stores copy of iterator,
-    // and will dangle for non-borrowed range
-    return ranges::subrange(sspan.begin(), std::null_sentinel());
-  }
+  // P3705R2 design: stores a copy of the iterator,
+  // dangles once sspan is destroyed
+  auto process_p3705(shared_span&lt;const char&gt; sspan)
+  { return ranges::subrange(sspan.begin(), std::null_sentinel); }
 </pre>
 
 <p>By making <code>null_term_view</code> conditionally borrowed, we
 preserve well-formedness of the usual examples:</p>
 <pre>
   char buf[256];
-  fill(buf, ....);
-  auto space = std::ranges::find(std::views::null_term(buf), ' ');
+  read_input(buf); // fills buf
+  auto space = std::ranges::find(std::views::null_term(buf), ' '); // iterator into buf, not ranges::dangling
 </pre>
 
 <p>In contrast, a generic <code>take_before</code> view (<a
@@ -333,20 +332,24 @@ href="https://www.open-std.org/jtc1/sc22/wg21/docs/papers/2025/p3705r2.html">P37
 uses the first approach, we suggest following the second option. The authors believe that
 this approach is more generic, as it supports:
 <ul>
-  <li>empty <code>expected</code> of a type that is not default constructible,</li>
+  <li><code>expected</code> that has an error, for a value type that is not default constructible,</li>
   <li>empty views (<code>view_interface</code> provides boolean conversion)
     that are not default constructible.</li>
 </ul></p>
 
-<p>Furthermore, we avoid constructing an object of the iterator's <code>value_type</code>
+<p>Furthermore, this avoids giving different meanings to <code>optional</code>
+(stops on empty) and <code>expected</code> (stops on one containing a value-initialized
+object), and avoids constructing an object of the iterator's <code>value_type</code>
 on each comparison:</p>
 <pre>
   std::vector&lt;std::optional&lt;T&gt;&gt; opts;
   std::ranges::for_each(std::views::null_term(opts), f); // both: no object of type T constructed
 
   std::vector&lt;std::expected&lt;T, E&gt;&gt; exps;
-  std::ranges::for_each(std::views::null_term(exps), f); // P3705R2: constructs exps.size() objects of type T
-                                                         // proposed: no object of type T constructed
+  std::ranges::for_each(std::views::null_term(exps), f);
+  // P3705R2: constructs exps.size() objects of type T,
+  //          terminates on expected containing a value-initialized value
+  // proposed: no object of type T constructed, terminates on expected that has an error
 </pre>
 
 <p>To be specific, we propose to accept any iterator type
@@ -362,6 +365,11 @@ the following exposition-only concept:</p>
     };
 </pre>
 
+<p>As a trade-off, we will no longer support searching until empty for <code>string_view</code>,
+<code>span</code>, <code>string</code> and other containers that default-construct to empty,
+but do not provide a conversion to <code>bool</code>. Such ranges can still be handled with
+<code>views::take_while(r, [](auto const&amp; s) { return !s.empty(); })</code>.</p>
+
 <p>This change is orthogonal to other changes proposed in this document, and should be
 polled separately.</p>
 
@@ -374,8 +382,10 @@ of different instantiations: for each buffer <code>char[N]</code> a separate
 
 <p>To mitigate the above, we propose that for a range <code>v</code> of type <code>V</code>
 that models <code>contiguous_range</code>, <code>sized_range</code> and <code>borrowed_range</code>,
-<code>null_term(v)</code> should be equivalent to <code>null_term_view(span(v))</code>, i.e.
-produce <code>null_term_view&lt;span&lt;remove_reference_t&lt;range_reference_t&lt;V&gt;&gt;&gt;&gt;</code>.</p>
+<code>null_term(v)</code> should be equivalent to
+<code>null_term_view(span&lt;remove_reference_t&lt;range_reference_t&lt;V&gt;&gt;&gt;(v))</code>
+[ Note: Using <code>span(v)</code> would deduce a static extent for arrays,
+<code>std::array</code>, and fixed-size <code>span</code>. ]</p>
 
 <p>For iterator and sentinel, defining <code>null_term(it, st)</code> as equivalent to
 <code>null_term(subrange(it, st))</code> reuses the above logic. <code>null_term(it, n)</code>
@@ -524,9 +534,10 @@ namespace std {
      object ([range.adaptor.object]).
      Let <code>E</code> and <code>F</code> be expressions.
      The expression <code>views::null_term(E)</code> is expression-equivalent to
-     <code>null_term_view(span(E))</code> if <code>decltype((E))</code> models
-     <code>contiguous_range</code>, <code>sized_range</code>, and
-     <code>borrowed_range</code>, otherwise <code>null_term_view(E)</code>.
+     <code>null_term_view(span&lt;remove_reference_t&lt;range_reference_t&lt;decltype((E))&gt;&gt;&gt;(E))</code>
+     if <code>decltype((E))</code> models <code>contiguous_range</code>,
+     <code>sized_range</code>, and <code>borrowed_range</code>, otherwise
+     <code>null_term_view(E)</code>.
      The expression <code>views::null_term(E, F)</code> is expression-equivalent
      to <code>null_term_view(views::counted(E, F))</code> if
      <code><i>is-integer-like</i>&lt;remove_cvref_t&lt;decltype((F))&gt;&gt;</code> is <code>true</code>,
