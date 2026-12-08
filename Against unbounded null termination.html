@@ -90,17 +90,17 @@ td { text-align: left; vertical-align: top;
 
 <h2><a name="intro">1. Introduction</a></h2>
 
-<p>This paper proposes an modification to the <code>null_sentinel</code> and
-<code>null_term</code> proposed
+<p>This paper proposes a modification to the <code>null_sentinel</code> and
+<code>null_term</code> proposed in
 <a href="https://www.open-std.org/jtc1/sc22/wg21/docs/papers/2025/p3705r2.html"
 >P3705R2: A Sentinel for Null-Terminated Strings</a> so they support a bounded
-serach, without additional facilities.</p>
+search, without additional facilities.</p>
 
 <table><tbody>
   <tr>
     <th>Code</th>
     <th colspan="2">P3705</th>
-    <th colspan="@">This proposal</th>
+    <th colspan="2">This proposal</th>
   </tr>
 
   <tr>
@@ -124,7 +124,7 @@ serach, without additional facilities.</p>
   </tr>
 
   <tr>
-    <td><code>span<char> spn = ...;</code></td>
+    <td><code>span&lt;char&gt; spn = ...;</code></td>
     <td>
       <code>views::null_term(spn);</code></td><td><code> //</code> <font color="orange">ill-formed</font><br/>
     </td>
@@ -153,72 +153,72 @@ serach, without additional facilities.</p>
 
 <h2><a name="motivation">3. Motivation and Scope</a></h2>
 
-<p>We propose an modification to <code>null_sentinel</code> and <code>null_term</code>
-that provide an integerated and convienient to specify the size (or bound) of the buffer:</p>
+<p>We propose a modification to <code>null_sentinel</code> and <code>null_term</code>
+that provides an integrated and convenient way to specify the size (or bound) of the buffer:</p>
 <pre>
   char buffer[]{'a', 'b', 'c', 'd', 'e', 'f'};
-  std::print("{:?}", views::null_term(buffer)); // prints "abcdef";
+  std::print("{:?s}", views::null_term(buffer)); // prints "abcdef"
 
   buffer[3] = 0;
-  std::print("{:?}", views::null_term(buffer)); // prints "abc";
+  std::print("{:?s}", views::null_term(buffer)); // prints "abc"
 </pre>
 
-<p>While, providing an explicit opt-out mechanism for performance sensitive
-context:</p>
+<p>while providing an explicit opt-out mechanism for performance-sensitive
+contexts:</p>
 <pre>
-  std::print("{:?}", views::null_term(buffer, std::unreachable_sentinel)); // prints "abc";
+  std::print("{:?s}", views::null_term(buffer, std::unreachable_sentinel)); // prints "abc"
 
   buffer[3] = '3';
-  std::print("{:?}", views::null_term(buffer, std::unreachable_sentinel)); // UB, buffer overrun
+  std::print("{:?s}", views::null_term(buffer, std::unreachable_sentinel)); // UB, buffer overrun
 </pre>
 
-<h3><a name="motivation.unbounded">3.1. Bound checking is esential for null-terminated APIs</a></h3>
+<h3><a name="motivation.unbounded">3.1. Bound checking is essential for null-terminated APIs</a></h3>
 
-<p>The bugs resulting from use of c-string APIs (like <code>strlen</code>,
-<code>strcpy</code>) on the sequence that lacks null-terminator reads or
-writes beyound buffer:</p>
+<p>The bugs resulting from use of C-string APIs (like <code>strlen</code>,
+<code>strcpy</code>) on a sequence that lacks a null terminator read or
+write beyond the buffer:</p>
 <pre>
   char buffer[]{'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'};
   char out[256];
   strlen(buffer); // <font color="red">UB</font>, reads memory after buffer
-  strcpy(buffer, out); // <font color="red">UB</font>, unboudned copy of memory.
+  strcpy(out, buffer); // <font color="red">UB</font>, unbounded copy of memory.
 </pre>
-<p>In consequence they are  are prominent source of the volunabilities in
-both C and C++ programming languages, as illustrated byi
+<p>In consequence, they are a prominent source of vulnerabilities in
+both the C and C++ programming languages, as illustrated by
 <a href="https://cwe.mitre.org/data/definitions/170.html">CWE-170: Improper Null Termination</a>,
 <a href="https://cwe.mitre.org/data/definitions/126.html">CWE-126: Buffer Over-read</a>.</p>
 
-<p>In light of above, the C-library moved towards the bounded version
-of above APIs (<code>strnlen</code>, <code>strncpy</code>), however
+<p>In light of the above, the C library moved towards the bounded versions
+of the above APIs (<code>strnlen</code>, <code>strncpy</code>); however,
 the <code>null_sentinel</code> as proposed in
-<a href="https://www.open-std.org/jtc1/sc22/wg21/docs/papers/2025/p3705r2.html">P3705R2</a>,
+<a href="https://www.open-std.org/jtc1/sc22/wg21/docs/papers/2025/p3705r2.html">P3705R2</a>
 replicates an unbounded and bug-prone API:</p>
 <pre>
   char buffer[]{'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'};
-  std::ranges::count(views::null_term(buffer)); // <font color="red">UB</font>, reads memory after buffer
-  std::ranges::copy(views::null_term(buffer), out); // <font color="red">UB</font>, unboudned copy of memory.
+  std::ranges::distance(views::null_term(buffer)); // <font color="red">UB</font>, reads memory after buffer
+  std::ranges::copy(views::null_term(buffer), out); // <font color="red">UB</font>, unbounded copy of memory.
 </pre>
 
-<p>In contrast, with the modication proposed in the paper, the <code>null_term(arg)</code>
-results of bounded search (if bound can be deduced from <code>arg</code>), or is ill-formed.</p>
+<p>In contrast, with the modification proposed in this paper, <code>null_term(arg)</code>
+results in a bounded search (if the bound can be deduced from <code>arg</code>), or is ill-formed.</p>
 <pre>
   char buffer[]{'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'};
-  std::ranges::count(views::null_term(buffer));  // <font color="green">OK</font>, bound deduced from size of buffer
+  std::ranges::distance(views::null_term(buffer));  // <font color="green">OK</font>, bound deduced from size of buffer
   std::ranges::copy(views::null_term(buffer), out); // <font color="green">OK</font>, if out size is sufficient
 </pre>
 
 <h3><a name="motivation.null_sentinel">3.2. <code>null_sentinel</code> becomes sentinel adaptor</a></h3>
 
-<p>We propose to change a <code>null_sentinel</code> to an adaptor for an
-sentinel, that will check if iterator reached the end of the range, or
-have a "null" value.</p>
+<p>We propose to change <code>null_sentinel</code> to an adaptor for a
+sentinel that will check if the iterator reached the end of the range, or
+has a "null" value.</p>
 <pre>
   template&lt;semiregular S = unreachable_sentinel_t&gt;
     struct null_sentinel
     {
-      null_sentinel() = default;
+      constexpr null_sentinel() = default;
 
-      constexpr 
+      constexpr explicit
       null_sentinel(S sent)
       noexcept(is_nothrow_move_constructible_v&lt;S&gt;)
       : end(std::move(sent))
@@ -231,47 +231,47 @@ have a "null" value.</p>
         requires sentinel_for&lt;I, S&gt;
       friend constexpr bool
       operator==(const I&amp; it, null_sentinel s)
-      { return it == end || !it; }
+      { return it == s.end || !*it; }
 
     private:
-      [[no_unique_address]] Sentinel end;
+      [[no_unique_address]] S end;
     };
 </pre>
 
-<p>The above suggestion, provides a convenient way to perform a bounded null 
+<p>The above suggestion provides a convenient way to perform a bounded null
 search by using <code>std::null_sentinel(std::end(r))</code>, while
 it preserves the current functionality: <code>std::null_sentinel()</code>
 (which is <code>std::null_sentinel&lt;std::unreachable_sentinel_t&gt;</code>)
 is effectively equivalent to the <code>std::null_sentinel_t</code> proposed
-in the paper.</p>
+in P3705R2.</p>
 
 <h3><a name="motivation.null_term">3.3. <code>null_term</code> becomes view adaptor</a></h3>
 
-<p>To provide bound checking, a <code>null_term</code> should become a view adaptor,
+<p>To provide bound checking, <code>null_term</code> should become a view adaptor
 that returns a <code>null_term_view</code>, such that for <code>V</code>:
 <ul>
   <li><code>null_term_view&lt;V&gt;::begin()</code> returns <code>V::begin()</code>,</li>
   <li><code>null_term_view&lt;V&gt;::end()</code> returns <code>null_sentinel(V::end())</code>.</li>
 </ul></p>
 
-<p>For the convenience, we suggest that <code>null_term</code> can be invoked with:
+<p>For convenience, we suggest that <code>null_term</code> can be invoked with:
 <ul>
   <li>range <code>r</code>:
-    <code>null_view(r)</code> is <code>null_term_view(r)</code>,</li>
+    <code>null_term(r)</code> is <code>null_term_view(r)</code>,</li>
   <li>iterator <code>i</code> and sentinel <code>s</code>:
-    <code>null_view(i, s)</code> is <code>null_term(subrange(i, s))</code>,</li>
+    <code>null_term(i, s)</code> is <code>null_term(subrange(i, s))</code>,</li>
   <li>iterator <code>i</code> and integer-like <code>n</code>:
-    <code>null_view(i, n)</code> is <code>null_term_view(views::counted(i, n))</code>.</li>
+    <code>null_term(i, n)</code> is <code>null_term_view(views::counted(i, n))</code>.</li>
 </ul>
 </p>
 
-<p>Separate <code>null_term_view</code> is that it provide a better support for
-non-borrowed ranges (e.g. a view that manages buffer as if <code>shared_ptr</code>):
-as the <code>null_term_view</code> would contain a copy of such view. This is not
+<p>A separate <code>null_term_view</code> provides better support for
+non-borrowed ranges (e.g. a view that manages a buffer as if by <code>shared_ptr</code>),
+as the <code>null_term_view</code> contains a copy of such a view. This is not
 possible with the iterator-based interface.</p>
 <pre>
   template&lt;typename T&gt;
-  struct shared_span; // objects shares ownership of buffer
+  struct shared_span; // objects share ownership of buffer
 
   auto process(shared_span&lt;const char&gt; sspan)
   {
@@ -280,34 +280,34 @@ possible with the iterator-based interface.</p>
 
     // equivalent of P3705R2 design, stores copy of iterator,
     // and will dangle for non-borrowed range
-    return ranges::subrange(span.begin(), std::null_sentinel());
+    return ranges::subrange(sspan.begin(), std::null_sentinel());
   }
 </pre>
 
-<p>By making the <code>null_term_view</code> conditionally borrowed, we
-preserve well-fondness of the usual examples:</p>
+<p>By making <code>null_term_view</code> conditionally borrowed, we
+preserve well-formedness of the usual examples:</p>
 <pre>
   char buf[256];
   fill(buf, ....);
   auto space = std::ranges::find(std::views::null_term(buf), ' ');
 </pre>
 
-<p>In contrast a generic <code>take_before</code> view (<a
+<p>In contrast, a generic <code>take_before</code> view (<a
 href="https://www.open-std.org/jtc1/sc22/wg21/docs/papers/2026/p3220r3.html">P3220R3</a>)
-requires storing an end value and thus cannot be made borrowed, without
-storing value in each iterator.</p>
+requires storing an end value and thus cannot be made borrowed without
+storing the value in each iterator.</p>
 
 <h3><a name="motivation.null_term_iter">3.4. <code>null_term(iterator)</code> is ill-formed</a></h3>
 
 <p>The paper <a href="https://www.open-std.org/jtc1/sc22/wg21/docs/papers/2025/p3705r2.html"
 >P3705R2</a> proposes <code>null_term(it)</code> producing an unbounded
 null-terminated range starting from iterator <code>it</code>. This paper
-deviates from above, by making it the call ill-formed, and requiring
-passing <code>unreachable_sentinel</code> explicitly for same effect.</p>
+deviates from this by making the call ill-formed, and requiring
+passing <code>unreachable_sentinel</code> explicitly for the same effect.</p>
 
-<p>While it would be possible to keep the <code>null_term(it)</code> well
-formed with this proposal, the authors believe that this would lead of
-unintended uses of unbounded null termination in common use-cases.
+<p>While it would be possible to keep <code>null_term(it)</code> well-formed
+with this proposal, the authors believe that this would lead to
+unintended uses of unbounded null termination in common use cases.
 For example:</p>
 <pre>
   char buf[256];
@@ -318,91 +318,91 @@ For example:</p>
 
 <h3><a name="motivation.negation">3.5. Null check via negation: <code>!*it</code></h3>
 
-<p>The <code>null_sentinel</code> generalizes the notion of the null-terminator,
+<p>The <code>null_sentinel</code> generalizes the notion of the null terminator
 from the character with the value <code>0</code>. There are two possible approaches
-of generalizing that check:
+to generalizing that check:
 <ol>
-  <li>comparing against value-initialized object: <code>*it == T()</code></li>
+  <li>comparing against a value-initialized object: <code>*it == T()</code></li>
   <li>negating the value: <code>!*it</code></li>
 </ol>
-Both of them produce an equivalent result for the character and integral types.
+Both of them produce an equivalent result for character and integral types.
 </p>
 
-<p>While the <a
+<p>While <a
 href="https://www.open-std.org/jtc1/sc22/wg21/docs/papers/2025/p3705r2.html">P3705R2</a>
-uses first approach, we suggest to follow second option. The authors believe that
+uses the first approach, we suggest following the second option. The authors believe that
 this approach is more generic, as it supports:
 <ul>
-  <li>empty <code>expected</code> of type that is not default constructible,</li>
+  <li>empty <code>expected</code> of a type that is not default constructible,</li>
   <li>empty views (<code>view_interface</code> provides boolean conversion)
     that are not default constructible.</li>
 </ul></p>
 
-<p>Furthermore, we avoid constructing an object of iterator's <code>value_type</code>
+<p>Furthermore, we avoid constructing an object of the iterator's <code>value_type</code>
 on each comparison:</p>
 <pre>
   std::vector&lt;std::optional&lt;T&gt;&gt; opts;
   std::ranges::for_each(std::views::null_term(opts), f); // both: no object of type T constructed
 
   std::vector&lt;std::expected&lt;T, E&gt;&gt; exps;
-  std::ranges::for_each(std::views::null_term(exps), f); // P3705R: constructs exps.size() objects of type T
+  std::ranges::for_each(std::views::null_term(exps), f); // P3705R2: constructs exps.size() objects of type T
                                                          // proposed: no object of type T constructed
 </pre>
 
-<p>To be specific, we propose to accept any type that models  to accept any iterator type
-or which <code>!*it</code> produces a <code><i>boolean-testable</i></code> type, including
-types that provide overloaded <code>operator!</code>. Equivalently, any type that models
-following exposition only concept:</p>
+<p>To be specific, we propose to accept any iterator type
+for which <code>!*it</code> produces a <code><i>boolean-testable</i></code> type, including
+types that provide an overloaded <code>operator!</code>. Equivalently, any type that models
+the following exposition-only concept:</p>
 <pre>
   template&lt;class In&gt;
   concept <i>indirectly-negatable</i> =
     indirectly_readable&lt;In&gt; &amp;&amp;
     requires (const In in) {
-      { !*in } -&gt; <i>boolean-testable</i>; 
+      { !*in } -&gt; <i>boolean-testable</i>;
     };
 </pre>
 
 <p>This change is orthogonal to other changes proposed in this document, and should be
-pulled separately.</p>
+polled separately.</p>
 
-<h3><a name="motivation.span">3.6. Prefer <code>null_term_view</code> over <code>span</code></h3>
+<h3><a name="motivation.span">3.6. Prefer <code>null_term_view</code> of <code>span</code></h3>
 
-<p>The straight-forward approach of defining <code>null_term(v)</code> in terms
-of <code>null_term_view(views::all(v))</code>, leads to the excessive number
-of different instantiation: for each buffer <code>char[N]</code> a separate
+<p>The straightforward approach of defining <code>null_term(v)</code> in terms
+of <code>null_term_view(views::all(v))</code> leads to an excessive number
+of different instantiations: for each buffer <code>char[N]</code> a separate
 <code>null_term_view&lt;ref_view&lt;char[N]&gt;&gt;</code> would be produced.</p>
 
-<p>To mitigate above, we propose that for view <code>v</code> of type <code>V</code>
+<p>To mitigate the above, we propose that for a range <code>v</code> of type <code>V</code>
 that models <code>contiguous_range</code>, <code>sized_range</code> and <code>borrowed_range</code>,
-the <code>null_view(v)</code> should be equivalent to <code>null_view(span(v))</code>, i.e.
-produces <code>null_view&lt;span&lt;remove_reference_t&lt;range_reference_t&lt;V&gt;&gt;&gt;&gt;</code>.</p>
+<code>null_term(v)</code> should be equivalent to <code>null_term_view(span(v))</code>, i.e.
+produce <code>null_term_view&lt;span&lt;remove_reference_t&lt;range_reference_t&lt;V&gt;&gt;&gt;&gt;</code>.</p>
 
-<p>For iterator and sentinel <code>null_view(it, st)</code> defining it as equivalent to
-<code>null_view(subrange(it, st))</code>, reuses above logic. The <code>null_view(it, n)</code>
+<p>For iterator and sentinel, defining <code>null_term(it, st)</code> as equivalent to
+<code>null_term(subrange(it, st))</code> reuses the above logic. <code>null_term(it, n)</code>
 does not require further changes, as <code>views::counted</code> already applies similar
 logic.</p>
 
-<p>With above, the single <code>null_term</code> will produce single
-<code>null_term_view&lt;span&lt;char&gt;&gt;&gt;</code> instantiation for
+<p>With the above, <code>null_term</code> will produce a single
+<code>null_term_view&lt;span&lt;char&gt;&gt;</code> instantiation for
 <code>std::vector&lt;char&gt;</code>, <code>span&lt;char, N&gt;</code>,
-<code>array&lt;char, N&gt;</code>, <code>char[N]</code>, an any other
-continuous container with know size.
-While <code>null_term_view(r)</code> may be used to preserve type of
-wrapped view fully.</p>
+<code>array&lt;char, N&gt;</code>, <code>char[N]</code>, and any other
+contiguous container with known size,
+while <code>null_term_view(r)</code> may be used to fully preserve the type of
+the wrapped view.</p>
 
-<p>It is worth to note, that we <code>borrowed_range</code> requirement
-is necessary, to avoid dangling when an <code>owning_view</code> is wrapped.</p>
+<p>It is worth noting that the <code>borrowed_range</code> requirement
+is necessary to avoid dangling when an <code>owning_view</code> is wrapped.</p>
 
 <h2><a name="impact">4. Impact and Implementability</a></h2>
 
-<p>This paper proposed modifications for in-flight paper, and thus
-have no impact on the standard.</p>
+<p>This paper proposes modifications to an in-flight paper, and thus
+has no impact on the standard.</p>
 
 <h2><a name="wording">5. Proposed Wording</a></h2>
 
-<p>The proposed wording changes refer to <a href="http://wg21.link/n5050"></a> N5050 (C++ Working Draft, 2026-06-01).</p>
+<p>The proposed wording changes refer to <a href="http://wg21.link/n5050">N5050</a> (C++ Working Draft, 2026-06-01).</p>
 
-<p>Add following before "// [stream.iterators], stream iterators" to [iterator.synopsis] Header <code>&lt;iterator&gt;</code> synopsis:</p>
+<p>Add the following before "// [stream.iterators], stream iterators" to [iterator.synopsis] Header <code>&lt;iterator&gt;</code> synopsis:</p>
 <blockquote class="stdins">
 <pre>
   // [iterators.nullterm] Sentinel for terminated ranges
@@ -411,22 +411,22 @@ have no impact on the standard.</p>
 </pre>
 </blockquote>
 
-<p>Add following section to [predef.iterators] Iterator adaptors after [unreachable.sentinel] Unreachable sentinel:</p>
+<p>Add the following section to [predef.iterators] Iterator adaptors after [unreachable.sentinel] Unreachable sentinel:</p>
 
-<blockquote class="stdins"> 
-<h4>[iterators.nullterm] Sentinel for terminated ranges</a></h4>
+<blockquote class="stdins">
+<h4>[iterators.nullterm] Sentinel for terminated ranges</h4>
 
 <h5>[null.sentinel] Class template null_sentinel</h5>
 
   <dl class="attribute">
-    <dd><p>-1- Class template <code>null_sentinel</code> is sentinel adaptor usefull
+    <dd><p>-1- Class template <code>null_sentinel</code> is a sentinel adaptor useful
       for denoting a range that ends at the element for which negation returns
       <code>true</code>. [ <em>Example</em>:<pre>
   char* p;
   // set p to point to a character buffer containing null
-  ranges::count_if(p, null_sentinel(p + 20)); // position of '\0; if found in first
+  ranges::distance(p, null_sentinel(p + 20)); // position of '\0' if found in first
                                               // 20 elements, otherwise 20
-  ranges::count_if(p, null_sentinel());       // position of '\0'
+  ranges::distance(p, null_sentinel());       // position of '\0'
 </pre> <em> — end example</em>]</p></dd>
   </dl>
 
@@ -436,7 +436,7 @@ namespace std {
   concept <i>indirectly-negatable</i> =
     indirectly_readable&lt;In&gt; &amp;&amp;
     requires (const In in) {
-      { !*in } -&gt; <i>boolean-testable</i>; 
+      { !*in } -&gt; <i>boolean-testable</i>;
     };
 
   template&lt;semiregular S = unreachable_sentinel_t&gt;
@@ -450,10 +450,10 @@ namespace std {
 
     template&lt;<i>indirectly-negatable</i> I&gt;
       requires sentinel_for&lt;I, S&gt;
-      constexpr bool operator==(const I&amp; it, null_sentinel st);
+      friend constexpr bool operator==(const I&amp; it, null_sentinel st);
 
   private:
-    S <i>last</i> = S();     // exposition only
+    S <i>last_</i> = S();    // exposition only
   };
 }
 </pre>
@@ -465,7 +465,7 @@ namespace std {
 </pre>
 
 <dl class="attribute">
-  <dt>-1- Effects:</dt> 
+  <dt>-1- Effects:</dt>
   <dd><p>Initializes <code><i>last_</i></code> with <code>std::move(s)</code>.</p></dd>
 </dl>
 
@@ -474,23 +474,23 @@ namespace std {
 </pre>
 
 <dl class="attribute">
-  <dt>-2- Returns:</dt> 
-  <dd><p><code><i>last_</i></code>.</code></p></dd>
+  <dt>-2- Returns:</dt>
+  <dd><p><code><i>last_</i></code>.</p></dd>
 </dl>
 
 <pre>
   template&lt;<i>indirectly-negatable</i> I&gt;
-   requires sentinel_for&lt;I, S&gt;
-   constexpr bool operator==(const I&amp; it, null_sentinel st);
+    requires sentinel_for&lt;I, S&gt;
+    friend constexpr bool operator==(const I&amp; it, null_sentinel st);
 </pre>
 
 <dl class="attribute">
-  <dt>-3- Effects:</dt> 
-  <dd><p>Equivalent to <code>it == st.<i>last_</i> || !*it</code>.</p></dd>
+  <dt>-3- Effects:</dt>
+  <dd><p>Equivalent to: <code>return it == st.<i>last_</i> || !*it;</code></p></dd>
 </dl>
 </blockquote>
 
-<p>Add following after "// [range.drop.while], drop while view" to ranges.syn Header <code>&lt;ranges&gt;</code> synopsis:</p>
+<p>Add the following after "// [range.drop.while], drop while view" to [ranges.syn] Header <code>&lt;ranges&gt;</code> synopsis:</p>
 
 <blockquote class="stdins">
 <pre>
@@ -507,64 +507,62 @@ namespace std {
 </blockquote>
 
 
-<p>Add following section to [range.adaptors] Range adaptors after [range.drop.while] Drop while view:</p>
+<p>Add the following section to [range.adaptors] Range adaptors after [range.drop.while] Drop while view:</p>
 
-<blockquote class="stdins"> 
-<h4>[range.null.term] Null term view</a></h4>
+<blockquote class="stdins">
+<h4>[range.null.term] Null term view</h4>
 
-<h5>[range.nurm.term.overview] Overview</h5>
+<h5>[range.null.term.overview] Overview</h5>
 
   <dl class="attribute">
     <dd><p>-1- Given a view <code>r</code>, <code>null_term</code> produces
       a view of the range
-      <code>[range::begin(r), null_sentinel(ranges::end(r)))</code>.
+      <code>[ranges::begin(r), null_sentinel(ranges::end(r)))</code>.
     </p></dd>
 
     <dd><p>-2- The name <code>views::null_term</code> denotes a range adaptor
      object ([range.adaptor.object]).
-     Let <code>E</code> and <code>F</code> be expressions, let <code>T</code>
-     and <code>U</code> be <code>remove_cvref_t&lt;decltype((E))&gt</code>
-     and <code>remove_cvref_t&lt;decltype((E))&gt;</code> respectively.
+     Let <code>E</code> and <code>F</code> be expressions.
      The expression <code>views::null_term(E)</code> is expression-equivalent to
-     <code>null_term_view(span(E))</code> if <code>T</code> models
+     <code>null_term_view(span(E))</code> if <code>decltype((E))</code> models
      <code>contiguous_range</code>, <code>sized_range</code>, and
      <code>borrowed_range</code>, otherwise <code>null_term_view(E)</code>.
      The expression <code>views::null_term(E, F)</code> is expression-equivalent
      to <code>null_term_view(views::counted(E, F))</code> if
-     <code>is-integer-like&lt;U&gt;</code> is <code>true</code>,
+     <code><i>is-integer-like</i>&lt;remove_cvref_t&lt;decltype((F))&gt;&gt;</code> is <code>true</code>,
      otherwise <code>views::null_term(subrange(E, F))</code>.
      [ <em>Example</em>:<pre>
   char buf[]{ 'a', 'b', 'c', 'd', 'e', 'f', 'g' };
-  std::print("{}", views::null_term(buf)); // prints abcdefg
+  std::print("{:s}", views::null_term(buf)); // prints abcdefg
   buf[4] = 0;
-  std::print("{}", views::null_term(buf)); // prints abcd
+  std::print("{:s}", views::null_term(buf)); // prints abcd
 </pre> <em> — end example</em>]</p></dd>
   </dl>
 
-<h5>[null.sentinel.ops] Class template <code>null_term_view</code></h5>
+<h5>[range.null.term.view] Class template <code>null_term_view</code></h5>
 
 <pre>
 namespace std::ranges {
   template&lt;view V&gt;
     requires input_range&lt;V&gt; &amp;&amp;
-	     <i>indirectly-negatable</i>&lt;iterator_t&lt;V&gt;&gt;
+             <i>indirectly-negatable</i>&lt;iterator_t&lt;V&gt;&gt;
   class null_term_view : public view_interface&lt;null_term_view&lt;V&gt;&gt; {
-    V base_ = V();      // exposition only
+    V <i>base_</i> = V();      // exposition only
 
   public:
     null_term_view() requires default_initializable&lt;V&gt; = default;
     constexpr explicit null_term_view(V base);
 
-    constexpr V base() const &amp; requires copy_constructible&lt;V&gt; { return base_; }
-    constexpr V base() &amp;&amp; { return std::move(base_); }
+    constexpr V base() const &amp; requires copy_constructible&lt;V&gt; { return <i>base_</i>; }
+    constexpr V base() &amp;&amp; { return std::move(<i>base_</i>); }
 
-    constexpr auto begin() requires (!simple-view&lt;V&gt;)
-    { return ranges::begin(base_); }
-    constexpr auto begin() consti
+    constexpr auto begin() requires (!<i>simple-view</i>&lt;V&gt;)
+    { return ranges::begin(<i>base_</i>); }
+    constexpr auto begin() const
       requires range&lt;const V&gt; &amp;&amp; <i>indirectly-negatable</i>&lt;iterator_t&lt;const V&gt;&gt;
-    { return ranges::begin(base_); }
+    { return ranges::begin(<i>base_</i>); }
 
-    constexpr auto end() requires (!simple-view&lt;V&gt;)
+    constexpr auto end() requires (!<i>simple-view</i>&lt;V&gt;)
     { return null_sentinel(ranges::end(<i>base_</i>)); }
     constexpr auto end() const
       requires range&lt;const V&gt; &amp;&amp; <i>indirectly-negatable</i>&lt;iterator_t&lt;const V&gt;&gt;
@@ -581,7 +579,7 @@ namespace std::ranges {
 </pre>
 
 <dl class="attribute">
-  <dt>-1- Effects:</dt> 
+  <dt>-1- Effects:</dt>
   <dd><p>Initializes <code><i>base_</i></code> with <code>std::move(base)</code>.</p></dd>
 </dl>
 
