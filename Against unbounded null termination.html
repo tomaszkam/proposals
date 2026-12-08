@@ -354,10 +354,12 @@ or which <code>!*it</code> produces a <code><i>boolean-testable</i></code> type,
 types that provide overloaded <code>operator!</code>. Equivalently, any type that models
 following exposition only concept:</p>
 <pre>
-  template&lt;input_iterator In&gt;
-    concept <i>indirectly-negable</i> = requires (const In in) {
+  template&lt;class In&gt;
+  concept <i>indirectly-negatable</i> =
+    indirectly_readable&lt;In&gt; &amp;&amp;
+    requires (const In in) {
       { !*in } -&gt; <i>boolean-testable</i>; 
-    }
+    };
 </pre>
 
 <p>This change is orthogonal to other changes proposed in this document, and should be
@@ -398,24 +400,196 @@ have no impact on the standard.</p>
 
 <h2><a name="wording">5. Proposed Wording</a></h2>
 
-<!--p>The proposed wording changes refer to <a href="http://wg21.link/n5050"></a> N5050 (C++ Working Draft, 2026-06-01).</p>
+<p>The proposed wording changes refer to <a href="http://wg21.link/n5050"></a> N5050 (C++ Working Draft, 2026-06-01).</p>
 
-<p>Add following before "// [stream.iterators], stream iterators" to 24.2 Header <code>&lt;iterator&gt;</code> synopsis</p>
+<p>Add following before "// [stream.iterators], stream iterators" to [iterator.synopsis] Header <code>&lt;iterator&gt;</code> synopsis:</p>
 <blockquote class="stdins">
- 
 <pre>
-template&lt;class &gt;
-concept viewable_range =
-  range&lt;T&gt; &amp;&amp;
-  ((view&lt;remove_cvref_t&lt;T&gt;&gt; &amp;&amp; constructible_from&lt;remove_cvref_t&lt;T&gt;, T&gt;) ||
-  (!<ins>enable_</ins>view&lt;remove_cvref_t&lt;T&gt;&gt; &amp;&amp;
-     (is_lvalue_reference_v&lt;T&gt; || (movable&lt;remove_reference_t&lt;T&gt;&gt; &amp;&amp; !is-initializer-list&lt;T&gt;))))
+  // [iterators.nullterm] Sentinel for terminated ranges
+  template&lt;semiregular S = unreachable_sentinel_t&gt;
+    class null_sentinel;
 </pre>
-</blockquote-->
+</blockquote>
 
-<h2><a name="acknowledgements">5. Acknowledgements</a></h2>
+<p>Add following section to [predef.iterators] Iterator adaptors after [unreachable.sentinel] Unreachable sentinel:</p>
 
-<!--p>... offered many useful suggestions and corrections to the proposal.</p-->
+<blockquote class="stdins"> 
+<h4>[iterators.nullterm] Sentinel for terminated ranges</a></h4>
+
+<h5>[null.sentinel] Class template null_sentinel</h5>
+
+  <dl class="attribute">
+    <dd><p>-1- Class template <code>null_sentinel</code> is sentinel adaptor usefull
+      for denoting a range that ends at the element for which negation returns
+      <code>true</code>. [ <em>Example</em>:<pre>
+  char* p;
+  // set p to point to a character buffer containing null
+  ranges::count_if(p, null_sentinel(p + 20)); // position of '\0; if found in first
+                                              // 20 elements, otherwise 20
+  ranges::count_if(p, null_sentinel());       // position of '\0'
+</pre> <em> — end example</em>]</p></dd>
+  </dl>
+
+<pre>
+namespace std {
+  template&lt;class In&gt;
+  concept <i>indirectly-negatable</i> =
+    indirectly_readable&lt;In&gt; &amp;&amp;
+    requires (const In in) {
+      { !*in } -&gt; <i>boolean-testable</i>; 
+    };
+
+  template&lt;semiregular S = unreachable_sentinel_t&gt;
+  class null_sentinel {
+  public:
+    constexpr null_sentinel() = default;
+
+    constexpr explicit null_sentinel(S s);
+
+    constexpr S base() const;
+
+    template&lt;<i>indirectly-negatable</i> I&gt;
+      requires sentinel_for&lt;I, S&gt;
+      constexpr bool operator==(const I&amp; it, null_sentinel st);
+
+  private:
+    S <i>last</i> = S();     // exposition only
+  };
+}
+</pre>
+
+<h5>[null.sentinel.ops] Operations</h5>
+
+<pre>
+  constexpr explicit null_sentinel(S s);
+</pre>
+
+<dl class="attribute">
+  <dt>-1- Effects:</dt> 
+  <dd><p>Initializes <code><i>last_</i></code> with <code>std::move(s)</code>.</p></dd>
+</dl>
+
+<pre>
+  constexpr S base() const;
+</pre>
+
+<dl class="attribute">
+  <dt>-2- Returns:</dt> 
+  <dd><p><code><i>last_</i></code>.</code></p></dd>
+</dl>
+
+<pre>
+  template&lt;<i>indirectly-negatable</i> I&gt;
+   requires sentinel_for&lt;I, S&gt;
+   constexpr bool operator==(const I&amp; it, null_sentinel st);
+</pre>
+
+<dl class="attribute">
+  <dt>-3- Effects:</dt> 
+  <dd><p>Equivalent to <code>it == st.<i>last_</i> || !*it</code>.</p></dd>
+</dl>
+</blockquote>
+
+<p>Add following after "// [range.drop.while], drop while view" to ranges.syn Header <code>&lt;ranges&gt;</code> synopsis:</p>
+
+<blockquote class="stdins">
+<pre>
+  // [range.null.term], null term view
+  template&lt;view V&gt;
+    requires input_range&lt;V&gt; &amp;&amp;
+             <i>indirectly-negatable</i>&lt;iterator_t&lt;V&gt;&gt;
+    class null_term_view;
+
+  template&lt;class T&gt;
+    constexpr bool enable_borrowed_range&lt;null_term_view&lt;T&gt;&gt; =
+      enable_borrowed_range&lt;T&gt;;
+</pre>
+</blockquote>
+
+
+<p>Add following section to [range.adaptors] Range adaptors after [range.drop.while] Drop while view:</p>
+
+<blockquote class="stdins"> 
+<h4>[range.null.term] Null term view</a></h4>
+
+<h5>[range.nurm.term.overview] Overview</h5>
+
+  <dl class="attribute">
+    <dd><p>-1- Given a view <code>r</code>, <code>null_term</code> produces
+      a view of the range
+      <code>[range::begin(r), null_sentinel(ranges::end(r)))</code>.
+    </p></dd>
+
+    <dd><p>-2- The name <code>views::null_term</code> denotes a range adaptor
+     object ([range.adaptor.object]).
+     Let <code>E</code> and <code>F</code> be expressions, let <code>T</code>
+     and <code>U</code> be <code>remove_cvref_t&lt;decltype((E))&gt</code>
+     and <code>remove_cvref_t&lt;decltype((E))&gt;</code> respectively.
+     The expression <code>views::null_term(E)</code> is expression-equivalent to
+     <code>null_term_view(span(E))</code> if <code>T</code> models
+     <code>contiguous_range</code>, <code>sized_range</code>, and
+     <code>borrowed_range</code>, otherwise <code>null_term_view(E)</code>.
+     The expression <code>views::null_term(E, F)</code> is expression-equivalent
+     to <code>null_term_view(views::counted(E, F))</code> if
+     <code>is-integer-like&lt;U&gt;</code> is <code>true</code>,
+     otherwise <code>views::null_term(subrange(E, F))</code>.
+     [ <em>Example</em>:<pre>
+  char buf[]{ 'a', 'b', 'c', 'd', 'e', 'f', 'g' };
+  std::print("{}", views::null_term(buf)); // prints abcdefg
+  buf[4] = 0;
+  std::print("{}", views::null_term(buf)); // prints abcd
+</pre> <em> — end example</em>]</p></dd>
+  </dl>
+
+<h5>[null.sentinel.ops] Class template <code>null_term_view</code></h5>
+
+<pre>
+namespace std::ranges {
+  template&lt;view V&gt;
+    requires input_range&lt;V&gt; &amp;&amp;
+	     <i>indirectly-negatable</i>&lt;iterator_t&lt;V&gt;&gt;
+  class null_term_view : public view_interface&lt;null_term_view&lt;V&gt;&gt; {
+    V base_ = V();      // exposition only
+
+  public:
+    null_term_view() requires default_initializable&lt;V&gt; = default;
+    constexpr explicit null_term_view(V base);
+
+    constexpr V base() const &amp; requires copy_constructible&lt;V&gt; { return base_; }
+    constexpr V base() &amp;&amp; { return std::move(base_); }
+
+    constexpr auto begin() requires (!simple-view&lt;V&gt;)
+    { return ranges::begin(base_); }
+    constexpr auto begin() consti
+      requires range&lt;const V&gt; &amp;&amp; <i>indirectly-negatable</i>&lt;iterator_t&lt;const V&gt;&gt;
+    { return ranges::begin(base_); }
+
+    constexpr auto end() requires (!simple-view&lt;V&gt;)
+    { return null_sentinel(ranges::end(<i>base_</i>)); }
+    constexpr auto end() const
+      requires range&lt;const V&gt; &amp;&amp; <i>indirectly-negatable</i>&lt;iterator_t&lt;const V&gt;&gt;
+    { return null_sentinel(ranges::end(<i>base_</i>)); }
+  };
+
+  template&lt;class R&gt;
+    null_term_view(R&amp;&amp;) -&gt; null_term_view&lt;views::all_t&lt;R&gt;&gt;;
+}
+</pre>
+
+<pre>
+  constexpr explicit null_term_view(V base);
+</pre>
+
+<dl class="attribute">
+  <dt>-1- Effects:</dt> 
+  <dd><p>Initializes <code><i>base_</i></code> with <code>std::move(base)</code>.</p></dd>
+</dl>
+
+</blockquote>
+
+<!--h2><a name="acknowledgements">5. Acknowledgements</a></h2>
+
+<p>... offered many useful suggestions and corrections to the proposal.</p-->
 
 <h2><a name="literature">6. References</a></h2>
 
