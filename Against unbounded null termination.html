@@ -403,6 +403,21 @@ the wrapped view.</p>
 <p>It is worth noting that the <code>borrowed_range</code> requirement
 is necessary to avoid dangling when an <code>owning_view</code> is wrapped.</p>
 
+<h3><a name="motivation.c_api">3.7. Strings returned by C APIs</a></h3>
+
+<p>Strings returned by C APIs without a length (e.g. <code>getenv</code>,
+<code>strerror</code>, <code>argv[i]</code>) are typically short, and are better handled
+by <code>string_view(p)</code>, which benefits from an optimized <code>strlen</code>
+and from algorithms specialized for contiguous sized ranges. C APIs returning
+large strings usually allow embedded null characters and thus also provide their length
+(e.g. <code>sqlite3_column_bytes</code>, <code>PQgetlength</code>); in that case,
+<code>string_view(p, n)</code> is performant and correctly captures the content.</p>
+
+<p>We believe that using <code>views::null_term(p, unreachable_sentinel)</code>
+(equivalent to <code>null_term(p)</code> from P3705R2, including its performance)
+for the remaining cases is acceptable, and has the benefit of explicitly marking
+potentially problematic code.</p>
+
 <h2><a name="impact">4. Impact and Implementability</a></h2>
 
 <p>This paper proposes modifications to an in-flight paper, and thus
