@@ -1,0 +1,246 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD HTML 4.01//EN" "http://www.w3.org/TR/html4/strict.dtd">
+<html class="gr__open-std_org gr__isocpp_org"><head>
+<meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+
+<style type="text/css">
+pre {margin-left:20pt; }
+pre > i {
+  font-family: "OCR A Extended", "Consolas", "Lucida Console", monospace;
+  font-style:italic;
+}
+code > i {
+  font-family: "OCR A Extended", "Consolas", "Lucida Console", monospace;
+  font-style:italic;
+}
+pre > em {
+  font-family: "OCR A Extended", "Consolas", "Lucida Console", monospace;
+  font-style:italic;
+}
+code > em {
+  font-family: "OCR A Extended", "Consolas", "Lucida Console", monospace;
+  font-style:italic;
+}
+body { color: #000000; background-color: #FFFFFF; }
+del { text-decoration: line-through; color: #8B0040; }
+ins { text-decoration: underline; color: #005100; }
+
+p.example { margin-left: 2em; }
+pre.example { margin-left: 2em; }
+div.example { margin-left: 2em; }
+
+code.extract { background-color: #F5F6A2; }
+pre.extract { margin-left: 2em; background-color: #F5F6A2;
+  border: 1px solid #E1E28E; }
+
+p.function { }
+.attribute { margin-left: 2em; }
+.attribute dt { float: left; font-style: italic;
+  padding-right: 1ex; }
+.attribute dd { margin-left: 0em; }
+
+blockquote.std { color: #000000; background-color: #F1F1F1;
+  border: 1px solid #D1D1D1;
+  padding-left: 0.5em; padding-right: 0.5em; }
+blockquote.stddel { text-decoration: line-through;
+  color: #000000; background-color: #FFEBFF;
+  border: 1px solid #ECD7EC;
+  padding-left: 0.5empadding-right: 0.5em; ; }
+
+blockquote.stdins { text-decoration: underline;
+  color: #000000; background-color: #C8FFC8;
+  border: 1px solid #B3EBB3; padding: 0.5em; }
+
+table.header { border: 0px; border-spacing: 0;
+  margin-left: 0px; font-style: normal; }
+
+table { border: 1px solid black; border-spacing: 0px;
+  margin-left: auto; margin-right: auto; }
+th { text-align: left; vertical-align: top;
+  padding-left: 0.4em; border: none;
+  padding-right: 0.4em; border: none; }
+td { text-align: left; vertical-align: top;
+  padding-left: 0.4em; border: none;
+  padding-right: 0.4em; border: none; }
+</style>
+
+<title>Permit an efficient implementation of std::print to std::ostream</title>
+</head>
+
+<body data-gr-c-s-loaded="true">
+
+<table class="header"><tbody>
+  <tr>
+    <th>Document number:&nbsp;&nbsp;</th><th> </th><td>DXXXXR0</td>
+  </tr>
+  <tr>
+    <th>Date:&nbsp;&nbsp;</th><th> </th><td>2026-12-22</td>
+  </tr>
+  <tr>
+    <th>Audience:&nbsp;&nbsp;</th><th> </th><td>Library Evolution Working Group</td>
+  </tr>
+  <tr>
+    <th>Reply-to:&nbsp;&nbsp;</th><th> </th><td><address>Tomasz Kamiński &lt;tomaszkam at gmail dot com&gt;</address></td>
+  <tr>
+</tbody></table>
+
+<h1><a name="title">Permit an efficient implementation of <code>std::print</code> to <code>std::ostream</code></a></h1>
+
+<h2><a name="intro">1. Introduction</a></h2>
+
+<p>This paper explorers options of relaxing the specification of the <code>std::print</code>
+overloads accepting <code>std::ostream</code> to allow more efficient implementation,
+such that <code>std::print(oss, fmt, args...)</code> performance is on par with
+<code>std::format_to(std::ostreambuf_iterator(oss), fmt, args...)</code>.</p>
+
+<table><tbody>
+  <tr>
+    <th>Code</th>
+    <th>Time</th>
+  </tr>
+
+  <tr>
+   <td><code>std::format_to(std::ostreambuf_iterator(stream), "{} {} {}", 10, 3.14, text);</code></td>
+   <td>147ns</td>
+  </tr>
+
+  <tr>
+   <td><code>std::print(stream, "{} {} {}", 10, 3.14, text);</code></td>
+   <td>252ns</td>
+  </tr>
+
+<p>The above number can be validated under following <a href="https://godbolt.org/z/E988e9WWf">link</a>.</p>
+
+</tbody></table>
+
+<h2><a name="history">2. Revision history</a></h2>
+
+<h3><a name="history.r0">2.1. Revision 0</a></h3>
+
+<p>Initial revision.</p>
+
+<h2><a name="motivation">3. Motivation and Scope</a></h2>
+
+<p>The <code>libstdc++</code> implement of the <code>std::format_to</code>,
+has been recently modified (TODO patch series), to provide more efficient
+behavior when writting to <code>ostreambuf_iterator</code>: the characters
+are directly writtien to put-area of the underlying <code>std::streambuf</code>.</p>
+
+<p>This have resulted (in authors opinion) unfortunae situation when
+<code>std::format_to(os, ftm, args...)</code> is significantly faster than
+<code>std::print(os, ftm, args...)</code> overloads.</p>
+
+<p>This paper discusses the wording requirement driving above difference
+in performance, and then explores possible option for addressing it.</p> 
+
+<h3><a name="motivation.buffered">3.1. <code>std::print</code> requires buffered output</a></h3>
+
+<p>The curernt specification makes the <code>std::print(os, fmt, args...)</code>
+roughtly equivalent to (modulo <code>sentry</code> and Unicode transcoding):</p>
+<pre>
+  std::string out = std::format(fmt, args...);
+  os.write(out.data(), out.size());
+</pre>
+
+<p>The above requires the implementation to firstly produce the whole
+textual output, and only then allow it to be written <code>ostream</code>.
+his effectively prohibits implementation from direclty writting into
+<code>streambuf</code> put-area, as that would lead to following
+observable diffences, when  <code>formatter::format</code> invocation:<ul>
+ <li>throws exception: previously emmited characters may be placed in output<li>
+ <li>prints to same <code>ostream</code>: the characters written by
+   <code>print</code> will be interleaved.</li>
+</ul></li>
+
+<p>The is parallel situation to one addresed for <code>FILE*</code> overloads by
+<a href="https://www.open-std.org/jtc1/sc22/wg21/docs/papers/2024/p3107r5.html"
+>P3107R5: Permit an efficient implementation of std::print</a>.</p>
+
+<h4><a name="motivation.throwing">3.1.2. Throwing formatter</a></h4>
+
+<p>As illustartion legs use the example of <code>std::print(os, "{} {}", arg1, arg2)</code>,
+where formatting <code>arg1</code> returns sucessfully and produces <code>"arg1"</code>
+and formatting <code>arg2</code> throws without emitting any character.</p>
+
+<p>With the current specification, the beforementioend <code>std::print</code>
+invocation is guaranteed to not emit any characters into the output: producing
+an temporary <code>std::string</code>.</p>
+
+<p>Without buffering, the above call would be allowed to write <code>"arg1 "</code>
+into the <code>os</code>. This would match behavior of <code>std::print(file, "{} {}", arg1, arg2)</code>
+in cases when <code>enable_nonlocking_formatter_optimization</code> is enabled
+for types of arguments.<p>
+
+<p>It is worth to note, that buffering does not guarantee transactional
+(all or nothing) behavior, as partial output may result from failure
+in writting <code>std::format</code> output.</p>
+
+<h4><a name="motivation.interleaving">3.1.2. Interleaving formatter</a></h4>
+
+<p>Let consider following <code>MixedFormat</code> type, for which
+<code>foramtter::format</code> prints text to <code>format_context</code>
+and <code>ostream</code> pointed by <code>out</code> member.</p>
+<pre>
+struct MixedFormat
+{
+  std::ostream* out;
+  std::string val;
+};
+
+template&lt;&gt;
+struct std::formatter&lt;MixedFormat, char&gt;
+{
+   constexpr
+   std::format_parse_context::iterator
+   parse(std::format_parse_context&amp; ctx) const
+   { return ctx.begin(); }
+
+   template&lt;typename Out&gt;
+   Out
+   format(const MixedFormat&amp; t, std::basic_format_context&lt;Out, char&gt;&amp; fc) const
+   {
+     if (t.out)
+       *t.out &lt;&lt; "&lt;&lt;[" &lt;&lt; t.val &lt;&lt; "]";
+     return std::ranges::copy(t.val, fc.out()).out;
+   }
+};
+</pre>
+
+<p>And following code snippets, that causes both text to be written to
+same <code>ostream</code>:</p>
+<pre>
+  MixedFormat mf1{&amp;out, "abc"}, mf2{&amp;out, "DEF"};
+  std::print(out, "f[{}]f[{}]", mf1, mf2);
+</pre>
+
+<p>The current specificaion requires about to output <code>"&lt;&lt;[abc]&lt;&lt[DEF]f[abc]f[DEF]"</code>,
+i.e. characters written during <code>format</code> calls followed by forammtted output.
+Lifting that restriction, will allow intermixed output like:
+<code>"&lt;&lt;[abc]f[abc]&lt;&lt[DEF]f[DEF]"</code>.</p>
+
+<h2><a name="impact">4. Impact and Implementability</a></h2>
+
+<p>This paper proposes modifications to an in-flight paper, and thus
+has no impact on the standard.</p>
+
+<h2><a name="wording">5. Proposed Wording</a></h2>
+
+<p>The proposed wording changes refer to <a href="http://wg21.link/n5050">N5050</a> (C++ Working Draft, 2026-06-01).</p>
+
+
+<!--h2><a name="acknowledgements">5. Acknowledgements</a></h2>
+
+<p>... offered many useful suggestions and corrections to the proposal.</p-->
+
+<h2><a name="literature">6. References</a></h2>
+
+<ol>
+ <li>Victor Zverovich,
+     "Permit an efficient implementation of std::print",
+     (P3107R5, <a href="https://www.open-std.org/jtc1/sc22/wg21/docs/papers/2024/p3107r5.html">https://www.open-std.org/jtc1/sc22/wg21/docs/papers/2024/p3107r5.html</a>)</li>
+
+  <li>Thomas Köppe,
+      "Working Draft, Standard for Programming Language C++"
+      (N5050, <a href="https://wg21.link/n5050">https://wg21.link/n5050</a>)</li>
+</ol>
+
+</body></html>
