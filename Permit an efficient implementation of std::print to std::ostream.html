@@ -166,9 +166,9 @@ invocation is guaranteed not to emit any characters to the output, as the result
 is first produced into a temporary <code>std::string</code>.</p>
 
 <p>Without buffering, the above call would be allowed to write <code>"arg1 "</code>
-into the <code>os</code>. This would match the behavior of <code>std::print(file, "{} {}", arg1, arg2)</code>
-in cases where <code>enable_nonlocking_formatter_optimization</code> is enabled
-for the argument types.</p>
+into the <code>os</code> (wihtout setting <code>badbit</code>). This would match the
+behavior of <code>std::print(file, "{} {}", arg1, arg2)</code> in cases where
+<code>enable_nonlocking_formatter_optimization</code> is enabled for the argument types.</p>
 
 <p>It is worth noting that buffering does not guarantee transactional
 (all or nothing) behavior, as partial output may result from failure
@@ -217,6 +217,12 @@ i.e. characters written during <code>format</code> calls followed by formatted o
 Lifting that restriction would allow intermixed output like:
 <code>"&lt;&lt;[abc]f[abc]&lt;&lt;[DEF]f[DEF]"</code>.</p>
 
+<p>While the above example is contrived, and requires passing the <code>ostream</code>
+via the formatted value, such cases may appear in the real world, when a value of a type
+whose formatter uses a global stream object (e.g. <code>std::cerr</code>) for logging
+is printed to that same stream. The unbuffered behavior is equivalent to the one observed
+when printing a type that logs in its <code>operator&lt;&lt;</code>.</p>
+
 <h3><a name="motivation.options">3.2. Possible resolutions</a></h3>
 
 <p>One of the following actions can be taken in response to the paper:</p>
@@ -231,7 +237,7 @@ Lifting that restriction would allow intermixed output like:
 
 <h3><a name="motivation.nothing">3.2.1. Option 1: do nothing</a></h3>
 
-<p>First, it is worth clarifying that producing the formatted output first
+<p>It is worth clarifying that producing the formatted output first
 and then emitting it in a single operation does not guarantee that the characters
 will not be interleaved with output from other threads. The standard does not differentiate
 between (see <a href="https://eel.is/c++draft/iostream.objects.overview#7">[iostream.objects.overview] p7</a>):</p>
@@ -243,11 +249,11 @@ between (see <a href="https://eel.is/c++draft/iostream.objects.overview#7">[iost
 <p>In practice, however, interleaving is less likely to occur in the latter two
 cases.</p>
 
-<p>Secondly, the <code>std::ostream</code> API is not inherently slower than
-the iterator-based one. With the recent libstdc++, calling <code>format_to</code>
-with <code>std::ostreambuf_iterator</code> over <code>std::spanstream</code>
-(i.e. what <code>std::print</code> could do) is only a few percent slower
-than formatting to <code>char*</code> directly
+<p>One may argue that <code>std::ostream</code> is inherently slow, so optimizing
+<code>std::print</code> for it brings little benefit. However, with the recent libstdc++,
+calling <code>format_to</code> with <code>std::ostreambuf_iterator</code> over
+<code>std::spanstream</code> (i.e. what <code>std::print</code> could do) is only
+a few percent slower than formatting to <code>char*</code> directly
 (<a href="https://godbolt.org/z/e6aG6vYhz">live link</a>).</p>
 
 <p>While the above illustrates the drawback of the current specification, this option
@@ -261,11 +267,13 @@ in <a href="https://www.open-std.org/jtc1/sc22/wg21/docs/papers/2024/p3107r5.htm
 was the possibility of a deadlock if the <code>formatter</code> tries to lock the
 same stream that is currently being written to (and thus locked) by the <code>std::print</code> call.
 Such concerns do not apply to the <code>std::ostream</code> overloads of
-<code>std::print</code>, as they never guaranteed atomicity of the output.</p>
+<code>std::print</code>, as they never guaranteed atomicity of the output
+and thus have no stream-level lock that would be held for the whole duration
+of the <code>print</code> call.</p>
 
 <p>In light of the above, we may consider adjusting the specification so that it does
-not impose a buffering requirement. In other words, we may consider the current
-specification a wording oversight rather than design intent.</p>
+not impose a buffering requirement. In other words, we may treat the current specification
+as a wording oversight that does not reflect the current design intent.</p>
 
 <p>This would imply accepting potential breakage of user code that relies
 on the current behavior in the examples from <a href="#motivation.buffered">section 3.1</a>
@@ -275,6 +283,13 @@ of this paper.</p>
 for <code>std::ostream</code> consistent with the <code>FILE*</code> versions, which use
 the <code>_buffered</code> suffix.</p>
 
+<h3><a name="motivation.opt-in">3.2.3. Option 3: separate opt-in mechanism</a></h3>
+
+TODO:
+* current flag does not reflect what the culprit is, old could work
+* we need to have inconsistent _unbuffered names
+* does not provide atomicity
+
 <h2><a name="impact">4. Impact and Implementability</a></h2>
 
 <p>This paper proposes modifications to an in-flight paper, and thus
@@ -282,8 +297,7 @@ has no impact on the standard.</p>
 
 <h2><a name="wording">5. Proposed Wording</a></h2>
 
-<p>The proposed wording changes refer to <a href="http://wg21.link/n5050">N5050</a> (C++ Working Draft, 2026-06-01).</p>
-
+<p>Wording will be provided once a direction is selected.</p>
 
 <!--h2><a name="acknowledgements">5. Acknowledgements</a></h2>
 
