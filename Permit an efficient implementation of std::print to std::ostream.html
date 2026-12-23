@@ -44,7 +44,7 @@ blockquote.std { color: #000000; background-color: #F1F1F1;
 blockquote.stddel { text-decoration: line-through;
   color: #000000; background-color: #FFEBFF;
   border: 1px solid #ECD7EC;
-  padding-left: 0.5empadding-right: 0.5em; ; }
+  padding-left: 0.5em; padding-right: 0.5em; }
 
 blockquote.stdins { text-decoration: underline;
   color: #000000; background-color: #C8FFC8;
@@ -80,17 +80,17 @@ td { text-align: left; vertical-align: top;
   </tr>
   <tr>
     <th>Reply-to:&nbsp;&nbsp;</th><th> </th><td><address>Tomasz Kamiński &lt;tomaszkam at gmail dot com&gt;</address></td>
-  <tr>
+  </tr>
 </tbody></table>
 
 <h1><a name="title">Permit an efficient implementation of <code>std::print</code> to <code>std::ostream</code></a></h1>
 
 <h2><a name="intro">1. Introduction</a></h2>
 
-<p>This paper explorers options of relaxing the specification of the <code>std::print</code>
-overloads accepting <code>std::ostream</code> to allow more efficient implementation,
-such that <code>std::print(oss, fmt, args...)</code> performance is on par with
-<code>std::format_to(std::ostreambuf_iterator(oss), fmt, args...)</code>.</p>
+<p>This paper explores options for relaxing the specification of the <code>std::print</code>
+overloads accepting <code>std::ostream</code> to allow a more efficient implementation,
+such that <code>std::print(stream, fmt, args...)</code> performance is on par with
+<code>std::format_to(std::ostreambuf_iterator(stream), fmt, args...)</code>.</p>
 
 <table><tbody>
   <tr>
@@ -107,10 +107,9 @@ such that <code>std::print(oss, fmt, args...)</code> performance is on par with
    <td><code>std::print(stream, "{} {} {}", 10, 3.14, text);</code></td>
    <td>252ns</td>
   </tr>
-
-<p>The above number can be validated under following <a href="https://godbolt.org/z/E988e9WWf">link</a>.</p>
-
 </tbody></table>
+
+<p>The above numbers can be reproduced using the following <a href="https://godbolt.org/z/E988e9WWf">link</a>.</p>
 
 <h2><a name="history">2. Revision history</a></h2>
 
@@ -120,65 +119,66 @@ such that <code>std::print(oss, fmt, args...)</code> performance is on par with
 
 <h2><a name="motivation">3. Motivation and Scope</a></h2>
 
-<p>The <code>libstdc++</code> implement of the <code>std::format_to</code>,
-has been recently modified (TODO patch series), to provide more efficient
-behavior when writting to <code>ostreambuf_iterator</code>: the characters
-are directly writtien to put-area of the underlying <code>std::streambuf</code>.</p>
+<p>The <code>libstdc++</code> implementation of <code>std::format_to</code>
+has recently been modified (TODO patch series) to provide more efficient
+behavior when writing to <code>ostreambuf_iterator</code>: the characters
+are written directly to the put area of the underlying <code>std::streambuf</code>.</p>
 
-<p>This have resulted (in authors opinion) unfortunae situation when
-<code>std::format_to(os, ftm, args...)</code> is significantly faster than
-<code>std::print(os, ftm, args...)</code> overloads.</p>
+<p>This has resulted in what the author considers an unfortunate situation, where
+<code>std::format_to(std::ostreambuf_iterator(os), fmt, args...)</code> is significantly
+faster than the <code>std::print(os, fmt, args...)</code> overload.</p>
 
-<p>This paper discusses the wording requirement driving above difference
-in performance, and then explores possible option for addressing it.</p> 
+<p>This paper discusses the wording requirements driving the above difference
+in performance, and then explores possible options for addressing it.</p>
 
 <h3><a name="motivation.buffered">3.1. <code>std::print</code> requires buffered output</a></h3>
 
-<p>The curernt specification makes the <code>std::print(os, fmt, args...)</code>
-roughtly equivalent to (modulo <code>sentry</code> and Unicode transcoding):</p>
+<p>The current specification makes <code>std::print(os, fmt, args...)</code>
+roughly equivalent to (modulo <code>sentry</code> and Unicode transcoding):</p>
 <pre>
   std::string out = std::format(fmt, args...);
   os.write(out.data(), out.size());
 </pre>
 
-<p>The above requires the implementation to firstly produce the whole
-textual output, and only then allow it to be written <code>ostream</code>.
-his effectively prohibits implementation from direclty writting into
-<code>streambuf</code> put-area, as that would lead to following
-observable diffences, when  <code>formatter::format</code> invocation:<ul>
- <li>throws exception: previously emmited characters may be placed in output<li>
- <li>prints to same <code>ostream</code>: the characters written by
+<p>The above requires the implementation to first produce the whole
+textual output, and only then write it to the <code>ostream</code>.
+This effectively prohibits the implementation from writing directly into
+the <code>streambuf</code> put area, as that would lead to the following
+observable differences when a <code>formatter::format</code> invocation:</p>
+<ul>
+ <li>throws an exception: previously emitted characters may already be placed in the output,</li>
+ <li>prints to the same <code>ostream</code>: the characters written by
    <code>print</code> will be interleaved.</li>
-</ul></li>
+</ul>
 
-<p>The is parallel situation to one addresed for <code>FILE*</code> overloads by
+<p>This is a situation parallel to the one addressed for the <code>FILE*</code> overloads by
 <a href="https://www.open-std.org/jtc1/sc22/wg21/docs/papers/2024/p3107r5.html"
 >P3107R5: Permit an efficient implementation of std::print</a>.</p>
 
-<h4><a name="motivation.throwing">3.1.2. Throwing formatter</a></h4>
+<h4><a name="motivation.throwing">3.1.1. Throwing formatter</a></h4>
 
-<p>As illustartion legs use the example of <code>std::print(os, "{} {}", arg1, arg2)</code>,
-where formatting <code>arg1</code> returns sucessfully and produces <code>"arg1"</code>
+<p>As an illustration, let's use the example of <code>std::print(os, "{} {}", arg1, arg2)</code>,
+where formatting <code>arg1</code> returns successfully and produces <code>"arg1"</code>
 and formatting <code>arg2</code> throws without emitting any character.</p>
 
-<p>With the current specification, the beforementioend <code>std::print</code>
-invocation is guaranteed to not emit any characters into the output: producing
-an temporary <code>std::string</code>.</p>
+<p>With the current specification, the aforementioned <code>std::print</code>
+invocation is guaranteed not to emit any characters to the output, as the result
+is first produced into a temporary <code>std::string</code>.</p>
 
 <p>Without buffering, the above call would be allowed to write <code>"arg1 "</code>
-into the <code>os</code>. This would match behavior of <code>std::print(file, "{} {}", arg1, arg2)</code>
-in cases when <code>enable_nonlocking_formatter_optimization</code> is enabled
-for types of arguments.<p>
+into the <code>os</code>. This would match the behavior of <code>std::print(file, "{} {}", arg1, arg2)</code>
+in cases where <code>enable_nonlocking_formatter_optimization</code> is enabled
+for the argument types.</p>
 
-<p>It is worth to note, that buffering does not guarantee transactional
+<p>It is worth noting that buffering does not guarantee transactional
 (all or nothing) behavior, as partial output may result from failure
-in writting <code>std::format</code> output.</p>
+in writing <code>std::format</code> output.</p>
 
 <h4><a name="motivation.interleaving">3.1.2. Interleaving formatter</a></h4>
 
-<p>Let consider following <code>MixedFormat</code> type, for which
-<code>foramtter::format</code> prints text to <code>format_context</code>
-and <code>ostream</code> pointed by <code>out</code> member.</p>
+<p>Let's consider the following <code>MixedFormat</code> type, for which
+<code>formatter::format</code> prints text both to the <code>format_context</code>
+and to the <code>ostream</code> pointed to by the <code>out</code> member.</p>
 <pre>
 struct MixedFormat
 {
@@ -205,17 +205,54 @@ struct std::formatter&lt;MixedFormat, char&gt;
 };
 </pre>
 
-<p>And following code snippets, that causes both text to be written to
-same <code>ostream</code>:</p>
+<p>and the following code snippet, which causes both texts to be written to
+the same <code>ostream</code>:</p>
 <pre>
   MixedFormat mf1{&amp;out, "abc"}, mf2{&amp;out, "DEF"};
   std::print(out, "f[{}]f[{}]", mf1, mf2);
 </pre>
 
-<p>The current specificaion requires about to output <code>"&lt;&lt;[abc]&lt;&lt[DEF]f[abc]f[DEF]"</code>,
-i.e. characters written during <code>format</code> calls followed by forammtted output.
-Lifting that restriction, will allow intermixed output like:
-<code>"&lt;&lt;[abc]f[abc]&lt;&lt[DEF]f[DEF]"</code>.</p>
+<p>The current specification requires the above to output <code>"&lt;&lt;[abc]&lt;&lt;[DEF]f[abc]f[DEF]"</code>,
+i.e. characters written during <code>format</code> calls followed by formatted output.
+Lifting that restriction would allow intermixed output like:
+<code>"&lt;&lt;[abc]f[abc]&lt;&lt;[DEF]f[DEF]"</code>.</p>
+
+<h3><a name="motivation.options">3.2. Possible resolutions</a></h3>
+
+<p>One of the following actions can be taken in response to the paper:</p>
+<ol>
+ <li>do nothing,</li>
+ <li><b>make <code>std::print(std::ostream, ...)</code> unbuffered</b>,</li>
+ <li>provide an opt-in mechanism, similar to the one from
+  <a href="https://www.open-std.org/jtc1/sc22/wg21/docs/papers/2024/p3107r5.html">P3107</a>.</li>
+</ol>
+
+<p>The author's preference is marked in <b>bold</b>.</p>
+
+<h3><a name="motivation.nothing">3.2.1. Option 1: do nothing</a></h3>
+
+<p>First, it is worth clarifying that producing the formatted output first
+and then emitting it in a single operation does not guarantee that the characters
+will not be interleaved with output from other threads. The standard does not differentiate
+between:</p>
+<pre>
+  std::cout &lt;&lt; 10 &lt;&lt; " " &lt;&lt; 20.0 &lt;&lt; " " &lt;&lt; "text";
+  std::cout &lt;&lt; std::format("{} {} {}", 10, 20.0, "text");
+  std::print(std::cout, "{} {} {}", 10, 20.0, "text");
+</pre>
+<p>In practice, however, interleaving is less likely to occur in the latter two
+cases.</p>
+
+<p>Secondly, the <code>std::ostream</code> API is not inherently slower than
+the iterator-based one. With the recent libstdc++, calling <code>format_to</code>
+with <code>std::ostreambuf_iterator</code> over <code>std::spanstream</code>
+(i.e. what <code>std::print</code> could do) is only a few percent slower
+than formatting to <code>char*</code> directly
+(<a href="https://godbolt.org/z/e6aG6vYhz">live link</a>).</p>
+
+<p>While the above limits the benefit of changing the specification, this option
+requires neither breaking changes nor additional complexity for users implementing
+their own formatters.</p>
 
 <h2><a name="impact">4. Impact and Implementability</a></h2>
 
