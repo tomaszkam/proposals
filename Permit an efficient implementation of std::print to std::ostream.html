@@ -234,7 +234,7 @@ Lifting that restriction would allow intermixed output like:
 <p>First, it is worth clarifying that producing the formatted output first
 and then emitting it in a single operation does not guarantee that the characters
 will not be interleaved with output from other threads. The standard does not differentiate
-between:</p>
+between (see <a href="https://eel.is/c++draft/iostream.objects.overview#7">[iostream.objects.overview] p7</a>):</p>
 <pre>
   std::cout &lt;&lt; 10 &lt;&lt; " " &lt;&lt; 20.0 &lt;&lt; " " &lt;&lt; "text";
   std::cout &lt;&lt; std::format("{} {} {}", 10, 20.0, "text");
@@ -250,9 +250,30 @@ with <code>std::ostreambuf_iterator</code> over <code>std::spanstream</code>
 than formatting to <code>char*</code> directly
 (<a href="https://godbolt.org/z/e6aG6vYhz">live link</a>).</p>
 
-<p>While the above limits the benefit of changing the specification, this option
+<p>While the above illustrates the drawback of the current specification, this option
 requires neither breaking changes nor additional complexity for users implementing
 their own formatters.</p>
+
+<h3><a name="motivation.unbuffered">3.2.2. Option 2: make <code>std::print(std::ostream, ...)</code> unbuffered</a></h3>
+
+<p>The motivation behind <code>enable_nonlocking_formatter_optimization</code>
+in <a href="https://www.open-std.org/jtc1/sc22/wg21/docs/papers/2024/p3107r5.html">P3107</a>
+was the possibility of a deadlock if the <code>formatter</code> tries to lock the
+same stream that is currently being written to (and thus locked) by the <code>std::print</code> call.
+Such concerns do not apply to the <code>std::ostream</code> overloads of
+<code>std::print</code>, as they never guaranteed atomicity of the output.</p>
+
+<p>In light of the above, we may consider adjusting the specification so that it does
+not impose a buffering requirement. In other words, we may consider the current
+specification a wording oversight rather than design intent.</p>
+
+<p>This would imply accepting potential breakage of user code that relies
+on the current behavior in the examples from <a href="#motivation.buffered">section 3.1</a>
+of this paper.</p>
+
+<p>Moreover, this would make the names of the <code>vprint_{unicode,nonunicode}</code> overloads
+for <code>std::ostream</code> consistent with the <code>FILE*</code> versions, which use
+the <code>_buffered</code> suffix.</p>
 
 <h2><a name="impact">4. Impact and Implementability</a></h2>
 
