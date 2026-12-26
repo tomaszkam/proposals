@@ -166,7 +166,7 @@ invocation is guaranteed not to emit any characters to the output, as the result
 is first produced into a temporary <code>std::string</code>.</p>
 
 <p>Without buffering, the above call would be allowed to write <code>"arg1 "</code>
-into the <code>os</code> (wihtout setting <code>badbit</code>). This would match the
+into the <code>os</code> (without setting <code>badbit</code>). This would match the
 behavior of <code>std::print(file, "{} {}", arg1, arg2)</code> in cases where
 <code>enable_nonlocking_formatter_optimization</code> is enabled for the argument types.</p>
 
